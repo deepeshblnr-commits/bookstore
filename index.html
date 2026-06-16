@@ -1,0 +1,1742 @@
+import React, { useState, useEffect, useMemo, createContext, useContext } from 'react';
+import { 
+  ShoppingCart, Heart, User, Search, Menu, X, Moon, Sun, 
+  Star, ChevronRight, CheckCircle, Package, ArrowLeft, 
+  LogOut, Trash2, Plus, Minus, BookOpen, CreditCard, Clock,
+  FileText, Layers, ShieldCheck, Mail, MapPin, KeyRound, Phone, Camera, Edit2,
+  Navigation, Truck, Compass, Calendar
+} from 'lucide-react';
+import { initializeApp } from 'firebase/app';
+import { getAuth, signInWithCustomToken, signInAnonymously, onAuthStateChanged, signOut } from 'firebase/auth';
+import { getFirestore, doc, setDoc, getDoc, collection, onSnapshot, addDoc, deleteDoc, serverTimestamp } from 'firebase/firestore';
+
+// --- Firebase Initialization ---
+const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : {};
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db = getFirestore(app);
+const appId = typeof __app_id !== 'undefined' ? __app_id : 'premium-bookstore-app';
+
+// --- Mock Data ---
+const CATEGORIES = ["All", "Fiction", "Business", "Technology", "Design", "Self-Help"];
+
+const MOCK_BOOKS = [
+  { id: 'b1', title: 'The Design of Everyday Things', author: 'Don Norman', price: 29.99, rating: 4.8, reviews: 1240, image: 'https://images.unsplash.com/photo-1544947950-fa07a98d237f?auto=format&fit=crop&q=80&w=800', category: 'Design', bestSeller: true, pages: 368, chapters: 7, description: 'Shows that good, usable design is possible. The rules are simple: make things visible, exploit natural relationships that couple function and control, and make intelligent use of constraints.' },
+  { id: 'b2', title: 'Clean Architecture', author: 'Robert C. Martin', price: 45.00, rating: 4.9, reviews: 3102, image: 'https://images.unsplash.com/photo-1555066931-4365d14bab8c?auto=format&fit=crop&q=80&w=800', category: 'Technology', bestSeller: true, pages: 432, chapters: 34, description: 'Practical software architecture solutions from the legendary Uncle Bob.' },
+  { id: 'b3', title: 'Thinking, Fast and Slow', author: 'Daniel Kahneman', price: 22.50, rating: 4.7, reviews: 843, image: 'https://images.unsplash.com/photo-1589829085413-56de8ae18c73?auto=format&fit=crop&q=80&w=800', category: 'Business', bestSeller: false, pages: 499, chapters: 38, description: 'The phenomenal New York Times Bestseller by Nobel Prize-winner Daniel Kahneman.' },
+  { id: 'b4', title: 'Dune', author: 'Frank Herbert', price: 18.99, rating: 4.9, reviews: 10500, image: 'https://images.unsplash.com/photo-1541963463532-d68292c34b19?auto=format&fit=crop&q=80&w=800', category: 'Fiction', bestSeller: true, pages: 617, chapters: 48, description: 'Set on the desert planet Arrakis, Dune is the story of the boy Paul Atreides.' },
+  { id: 'b5', title: 'Atomic Habits', author: 'James Clear', price: 24.00, rating: 5.0, reviews: 25040, image: 'https://images.unsplash.com/photo-1589998059171-988d887df646?auto=format&fit=crop&q=80&w=800', category: 'Self-Help', bestSeller: true, pages: 320, chapters: 20, description: 'No matter your goals, Atomic Habits offers a proven framework for improving--every day.' },
+  { id: 'b6', title: 'Refactoring UI', author: 'Adam Wathan & Steve Schoger', price: 39.00, rating: 4.8, reviews: 540, image: 'https://images.unsplash.com/photo-1618365908648-e71bd5716cba?auto=format&fit=crop&q=80&w=800', category: 'Design', bestSeller: false, pages: 250, chapters: 12, description: 'Learn how to design beautiful user interfaces by yourself using specific tactics.' },
+  { id: 'b7', title: 'The Lean Startup', author: 'Eric Ries', price: 21.00, rating: 4.6, reviews: 4200, image: 'https://images.unsplash.com/photo-1553729459-efe14ef6055d?auto=format&fit=crop&q=80&w=800', category: 'Business', bestSeller: false, pages: 336, chapters: 14, description: 'How Today\'s Entrepreneurs Use Continuous Innovation to Create Radically Successful Businesses.' },
+  { id: 'b8', title: '1984', author: 'George Orwell', price: 15.99, rating: 4.7, reviews: 8900, image: 'https://images.unsplash.com/photo-1512820790803-83ca734da794?auto=format&fit=crop&q=80&w=800', category: 'Fiction', bestSeller: false, pages: 328, chapters: 24, description: 'Among the seminal texts of the 20th century, Nineteen Eighty-Four is a rare work that grows more haunting as its futuristic purgatory becomes more real.' }
+];
+
+// --- Default Base64 Avatar Preset ---
+const DEFAULT_AVATAR = "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%236366f1'><circle cx='12' cy='8' r='5'/><path d='M2 20c0-4 4-7 10-7s10 3 10 7' stroke='%23ffffff' stroke-width='1.5'/></svg>";
+
+// --- Context & Global State ---
+const StoreContext = createContext();
+const useStore = () => useContext(StoreContext);
+
+// --- UI Components ---
+const Button3D = ({ children, onClick, variant = 'primary', className = '', type = 'button', disabled = false }) => {
+  const base = "relative inline-flex items-center justify-center font-bold transition-all duration-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-offset-2 active:translate-y-[2px] active:shadow-none disabled:opacity-50 disabled:cursor-not-allowed disabled:active:translate-y-0 disabled:active:shadow-none";
+  
+  const variants = {
+    primary: "px-6 py-3 bg-blue-600 text-white hover:bg-blue-500 focus:ring-blue-600 shadow-[0_4px_0_rgb(37,99,235)] hover:shadow-[0_2px_0_rgb(37,99,235)] disabled:shadow-[0_4px_0_rgb(37,99,235)]",
+    secondary: "px-6 py-3 bg-gray-800 text-white hover:bg-gray-700 focus:ring-gray-800 shadow-[0_4px_0_rgb(31,41,55)] hover:shadow-[0_2px_0_rgb(31,41,55)] dark:bg-gray-200 dark:text-gray-900 dark:hover:bg-white dark:focus:ring-gray-200 dark:shadow-[0_4px_0_rgb(156,163,175)] dark:hover:shadow-[0_2px_0_rgb(156,163,175)]",
+    icon: "p-2.5 bg-gray-100 text-gray-700 hover:bg-gray-200 focus:ring-gray-200 shadow-[0_3px_0_rgb(209,213,219)] hover:shadow-[0_1px_0_rgb(209,213,219)] dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-gray-700 dark:shadow-[0_3px_0_rgb(55,65,81)] dark:hover:shadow-[0_1px_0_rgb(55,65,81)]",
+    danger: "px-6 py-3 bg-red-600 text-white hover:bg-red-500 focus:ring-red-600 shadow-[0_4px_0_rgb(220,38,38)] hover:shadow-[0_2px_0_rgb(220,38,38)]",
+  };
+
+  return (
+    <button type={type} onClick={onClick} disabled={disabled} className={`${base} ${variants[variant]} ${className}`}>
+      {children}
+    </button>
+  );
+};
+
+const GlassCard = ({ children, className = '' }) => (
+  <div className={`bg-white/80 dark:bg-[#1a1a1a]/80 backdrop-blur-md border border-gray-200/50 dark:border-white/5 shadow-xl rounded-2xl ${className}`}>
+    {children}
+  </div>
+);
+
+// --- Main App Component ---
+export default function App() {
+  const [fbUser, setFbUser] = useState(null);
+  const [authReady, setAuthReady] = useState(false);
+
+  // Load state instantly from local storage to resolve the sandbox refresh login bug!
+  const [userProfile, setUserProfile] = useState(() => {
+    const saved = localStorage.getItem('lumina_logged_in_user');
+    return saved ? JSON.parse(saved) : null;
+  });
+  const [cart, setCart] = useState(() => {
+    const saved = localStorage.getItem('lumina_cached_cart');
+    return saved ? JSON.parse(saved) : [];
+  });
+  const [wishlist, setWishlist] = useState(() => {
+    const saved = localStorage.getItem('lumina_cached_wishlist');
+    return saved ? JSON.parse(saved) : [];
+  });
+  const [orders, setOrders] = useState(() => {
+    const saved = localStorage.getItem('lumina_cached_orders');
+    return saved ? JSON.parse(saved) : [];
+  });
+  
+  const [view, setView] = useState('home'); 
+  const [searchQuery, setSearchQuery] = useState('');
+  const [activeCategory, setActiveCategory] = useState('All');
+  const [isDarkMode, setIsDarkMode] = useState(true);
+  const [showAuthModal, setShowAuthModal] = useState(false);
+  const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const [showEditProfileModal, setShowEditProfileModal] = useState(false);
+
+  // States for interactive "Buy Now" choices
+  const [selectedBuyNowBook, setSelectedBuyNowBook] = useState(null);
+  const [mousePosition, setMousePosition] = useState({ x: 0, y: 0 });
+
+  const isAuthenticated = !!userProfile;
+
+  // Sync cache changes to localStorage immediately
+  useEffect(() => {
+    localStorage.setItem('lumina_cached_cart', JSON.stringify(cart));
+  }, [cart]);
+
+  useEffect(() => {
+    localStorage.setItem('lumina_cached_wishlist', JSON.stringify(wishlist));
+  }, [wishlist]);
+
+  useEffect(() => {
+    localStorage.setItem('lumina_cached_orders', JSON.stringify(orders));
+  }, [orders]);
+
+  // Track Mouse Location for Neon Spotlight Effect
+  useEffect(() => {
+    const updateMouse = (e) => {
+      setMousePosition({ x: e.clientX, y: e.clientY });
+    };
+    window.addEventListener('mousemove', updateMouse);
+    return () => window.removeEventListener('mousemove', updateMouse);
+  }, []);
+
+  // Global Styles Injection
+  useEffect(() => {
+    const style = document.createElement('style');
+    style.innerHTML = `
+      @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap');
+      body { font-family: 'Inter', sans-serif; }
+      .hide-scrollbar::-webkit-scrollbar { display: none; }
+      .hide-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+      .animate-fade-in { animation: fadeIn 0.4s ease-out forwards; }
+      .animate-slide-up { animation: slideUp 0.5s ease-out forwards; }
+      @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+      @keyframes slideUp { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
+      
+      /* Neon Glass Text Effects */
+      .text-glass-3d {
+        color: transparent !important;
+        background: linear-gradient(135deg, #00f3ff, #005eff);
+        -webkit-background-clip: text;
+        background-clip: text;
+        filter: drop-shadow(0px 0px 8px rgba(0, 243, 255, 0.6)) drop-shadow(0px 0px 20px rgba(0, 94, 255, 0.3));
+      }
+      .dark .text-glass-3d {
+        background: linear-gradient(135deg, #7afcff, #3b82f6);
+        -webkit-background-clip: text;
+        background-clip: text;
+        filter: drop-shadow(0px 0px 10px rgba(122, 252, 255, 0.7)) drop-shadow(0px 0px 25px rgba(59, 130, 246, 0.5));
+      }
+      .text-glass-3d-accent {
+        color: transparent !important;
+        background: linear-gradient(135deg, #ff00ff, #7a00ff);
+        -webkit-background-clip: text;
+        background-clip: text;
+        filter: drop-shadow(0px 0px 8px rgba(255, 0, 255, 0.6)) drop-shadow(0px 0px 20px rgba(122, 0, 255, 0.3));
+      }
+      .dark .text-glass-3d-accent {
+        background: linear-gradient(135deg, #ff7aff, #a855f7);
+        -webkit-background-clip: text;
+        background-clip: text;
+        filter: drop-shadow(0px 0px 10px rgba(255, 122, 255, 0.7)) drop-shadow(0px 0px 25px rgba(168, 85, 247, 0.5));
+      }
+      .text-glass-3d-hero {
+        color: transparent !important;
+        background: linear-gradient(135deg, #ffffff, #7afcff);
+        -webkit-background-clip: text;
+        background-clip: text;
+        filter: drop-shadow(0px 0px 15px rgba(122, 252, 255, 0.8)) drop-shadow(0px 0px 30px rgba(0, 243, 255, 0.4));
+      }
+      .text-glass-3d-hero-accent {
+        color: transparent !important;
+        background: linear-gradient(135deg, #ff7aff, #ffffff);
+        -webkit-background-clip: text;
+        background-clip: text;
+        filter: drop-shadow(0px 0px 15px rgba(255, 122, 255, 0.8)) drop-shadow(0px 0px 30px rgba(255, 0, 255, 0.4));
+      }
+    `;
+    document.head.appendChild(style);
+    return () => document.head.removeChild(style);
+  }, []);
+
+  // Theme Management
+  useEffect(() => {
+    if (isDarkMode) {
+      document.documentElement.classList.add('dark');
+    } else {
+      document.documentElement.classList.remove('dark');
+    }
+  }, [isDarkMode]);
+
+  // Firebase Auth Setup & Listener (Satisfies RULE 3)
+  useEffect(() => {
+    const initAuth = async () => {
+      try {
+        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+          await signInWithCustomToken(auth, __initial_auth_token);
+        } else {
+          await signInAnonymously(auth);
+        }
+      } catch (err) {
+        console.error("Auth init error:", err);
+      }
+    };
+
+    const unsubscribe = onAuthStateChanged(auth, (user) => {
+      if (user) {
+        setFbUser(user);
+        setAuthReady(true);
+      }
+    });
+
+    initAuth();
+    return () => unsubscribe();
+  }, []);
+
+  // Fetch / Sync Firestore Data safely with persistent offline backup
+  useEffect(() => {
+    if (!authReady || !fbUser) return;
+
+    // Listen to profile
+    const profileRef = doc(db, 'artifacts', appId, 'users', fbUser.uid, 'profile', 'data');
+    const unsubProfile = onSnapshot(profileRef, (docSnap) => {
+      if (docSnap.exists()) {
+        const profile = docSnap.data();
+        setUserProfile(profile);
+        localStorage.setItem('lumina_logged_in_user', JSON.stringify(profile));
+      }
+    }, (err) => console.error("Profile fetch error", err));
+
+    // Listen to cart
+    const cartRef = collection(db, 'artifacts', appId, 'users', fbUser.uid, 'cart');
+    const unsubCart = onSnapshot(cartRef, (snapshot) => {
+      if (!snapshot.empty) {
+        const items = snapshot.docs.map(d => ({ docId: d.id, ...d.data() }));
+        setCart(items);
+      }
+    }, (err) => console.error("Cart fetch error", err));
+
+    // Listen to wishlist
+    const wishlistRef = collection(db, 'artifacts', appId, 'users', fbUser.uid, 'wishlist');
+    const unsubWishlist = onSnapshot(wishlistRef, (snapshot) => {
+      if (!snapshot.empty) {
+        setWishlist(snapshot.docs.map(d => d.data().bookId));
+      }
+    }, (err) => console.error("Wishlist fetch error", err));
+
+    // Listen to orders
+    const ordersRef = collection(db, 'artifacts', appId, 'users', fbUser.uid, 'orders');
+    const unsubOrders = onSnapshot(ordersRef, (snapshot) => {
+      if (!snapshot.empty) {
+        const fetchedOrders = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+        fetchedOrders.sort((a, b) => b.createdAt - a.createdAt);
+        setOrders(fetchedOrders);
+      }
+    }, (err) => console.error("Orders fetch error", err));
+
+    return () => {
+      unsubProfile();
+      unsubCart();
+      unsubWishlist();
+      unsubOrders();
+    };
+  }, [authReady, fbUser]);
+
+  // Actions
+  const handleLoginSubmit = async (data) => {
+    if (!authReady || !fbUser) return;
+    const profileData = {
+      phone: data.phone || '',
+      email: data.email || '',
+      name: data.name || 'Premium Reader',
+      address: data.address || '',
+      city: data.city || '',
+      zip: data.zip || '',
+      photo: data.photo || DEFAULT_AVATAR,
+      joinedAt: Date.now()
+    };
+    
+    // Save to LocalStorage instantly (Immediate persistent state)
+    localStorage.setItem('lumina_logged_in_user', JSON.stringify(profileData));
+    setUserProfile(profileData);
+    
+    // Write profile data to Firestore
+    const profileRef = doc(db, 'artifacts', appId, 'users', fbUser.uid, 'profile', 'data');
+    try {
+      await setDoc(profileRef, profileData);
+    } catch (err) {
+      console.error("Profile save error", err);
+    }
+    
+    setShowAuthModal(false);
+  };
+
+  const logout = async () => {
+    if (!authReady || !fbUser) return;
+    try {
+      const profileRef = doc(db, 'artifacts', appId, 'users', fbUser.uid, 'profile', 'data');
+      await deleteDoc(profileRef);
+      
+      // Clean up local states completely
+      localStorage.removeItem('lumina_logged_in_user');
+      localStorage.removeItem('lumina_cached_cart');
+      localStorage.removeItem('lumina_cached_wishlist');
+      localStorage.removeItem('lumina_cached_orders');
+      
+      setUserProfile(null);
+      setCart([]);
+      setWishlist([]);
+      setOrders([]);
+      setView('home');
+    } catch (err) {
+      console.error("Logout error", err);
+    }
+  };
+
+  const requireAuth = (callback) => {
+    if (!isAuthenticated) {
+      setShowAuthModal(true);
+    } else {
+      callback();
+    }
+  };
+
+  const addToCart = async (book, silent = false) => {
+    return new Promise((resolve) => {
+      requireAuth(async () => {
+        const existingItem = cart.find(item => item.bookId === book.id);
+        let updatedCart;
+        if (existingItem) {
+          updatedCart = cart.map(item => item.bookId === book.id ? { ...item, quantity: item.quantity + 1 } : item);
+        } else {
+          updatedCart = [...cart, { docId: 'local_' + Date.now(), bookId: book.id, quantity: 1, addedAt: Date.now() }];
+        }
+        
+        // Optimistically update local cache
+        setCart(updatedCart);
+
+        if (authReady && fbUser) {
+          if (existingItem) {
+            const itemRef = doc(db, 'artifacts', appId, 'users', fbUser.uid, 'cart', existingItem.docId);
+            await setDoc(itemRef, { ...existingItem, quantity: existingItem.quantity + 1 }, { merge: true });
+          } else {
+            const cartRef = collection(db, 'artifacts', appId, 'users', fbUser.uid, 'cart');
+            await addDoc(cartRef, { bookId: book.id, quantity: 1, addedAt: Date.now() });
+          }
+        }
+        resolve();
+      });
+    });
+  };
+
+  const handleBuyNowClick = (book) => {
+    requireAuth(() => {
+      setSelectedBuyNowBook(book);
+    });
+  };
+
+  const handleBuyOption = async (option) => {
+    if (!selectedBuyNowBook) return;
+    
+    // Add item to cart
+    await addToCart(selectedBuyNowBook, true);
+    
+    // Redirect cleanly
+    if (option === 'checkout') {
+      setView('checkout');
+    } else {
+      setView('home');
+    }
+    
+    setSelectedBuyNowBook(null);
+  };
+
+  const updateCartQuantity = async (docId, currentQty, delta) => {
+    const newQty = currentQty + delta;
+    let updatedCart;
+    if (newQty <= 0) {
+      updatedCart = cart.filter(item => item.docId !== docId);
+    } else {
+      updatedCart = cart.map(item => item.docId === docId ? { ...item, quantity: newQty } : item);
+    }
+    
+    setCart(updatedCart);
+
+    if (authReady && fbUser) {
+      if (newQty <= 0) {
+        await deleteDoc(doc(db, 'artifacts', appId, 'users', fbUser.uid, 'cart', docId));
+      } else {
+        const itemRef = doc(db, 'artifacts', appId, 'users', fbUser.uid, 'cart', docId);
+        await setDoc(itemRef, { quantity: newQty }, { merge: true });
+      }
+    }
+  };
+
+  const toggleWishlist = async (bookId) => {
+    requireAuth(async () => {
+      let updatedWishlist;
+      if (wishlist.includes(bookId)) {
+        updatedWishlist = wishlist.filter(id => id !== bookId);
+      } else {
+        updatedWishlist = [...wishlist, bookId];
+      }
+      
+      setWishlist(updatedWishlist);
+
+      if (authReady && fbUser) {
+        const wishlistRef = collection(db, 'artifacts', appId, 'users', fbUser.uid, 'wishlist');
+        if (wishlist.includes(bookId)) {
+          onSnapshot(wishlistRef, (snapshot) => {
+            const match = snapshot.docs.find(d => d.data().bookId === bookId);
+            if (match) {
+              deleteDoc(doc(db, 'artifacts', appId, 'users', fbUser.uid, 'wishlist', match.id));
+            }
+          });
+        } else {
+          await addDoc(wishlistRef, { bookId, addedAt: Date.now() });
+        }
+      }
+    });
+  };
+
+  const checkout = async (shippingDetails) => {
+    if (cart.length === 0) return;
+    const orderData = {
+      items: cartItems,
+      total: cartTotal,
+      shippingDetails,
+      createdAt: Date.now(),
+      status: 'Processing'
+    };
+
+    const updatedOrders = [orderData, ...orders];
+    setOrders(updatedOrders);
+    setCart([]);
+
+    if (authReady && fbUser) {
+      try {
+        const ordersRef = collection(db, 'artifacts', appId, 'users', fbUser.uid, 'orders');
+        await addDoc(ordersRef, orderData);
+
+        for (const item of cart) {
+          if (item.docId && !item.docId.startsWith('local_')) {
+            await deleteDoc(doc(db, 'artifacts', appId, 'users', fbUser.uid, 'cart', item.docId));
+          }
+        }
+      } catch (err) {
+        console.error("Checkout Sync error", err);
+      }
+    }
+    setView('profile');
+  };
+
+  const cartItems = cart.map(c => {
+    const book = MOCK_BOOKS.find(b => b.id === c.bookId);
+    return { ...c, book };
+  }).filter(c => c.book);
+
+  const cartTotal = cartItems.reduce((acc, curr) => acc + (curr.book.price * curr.quantity), 0);
+
+  const filteredBooks = useMemo(() => {
+    let result = MOCK_BOOKS;
+    if (activeCategory !== 'All') {
+      result = result.filter(b => b.category === activeCategory);
+    }
+    if (searchQuery) {
+      result = result.filter(b => b.title.toLowerCase().includes(searchQuery.toLowerCase()) || b.author.toLowerCase().includes(searchQuery.toLowerCase()));
+    }
+    return result;
+  }, [searchQuery, activeCategory]);
+
+  const storeContextValue = {
+    cartItems, cartTotal, wishlist, userProfile, isDarkMode, setIsDarkMode,
+    addToCart, handleBuyNowClick, updateCartQuantity, toggleWishlist, checkout, setView, requireAuth, logout, setShowEditProfileModal
+  };
+
+  return (
+    <StoreContext.Provider value={storeContextValue}>
+      <div className={`min-h-screen transition-colors duration-300 font-sans relative overflow-hidden ${isDarkMode ? 'dark bg-[#0a0a0a] text-gray-100' : 'bg-[#f8f9fa] text-gray-900'}`}>
+        
+        {/* Dynamic Neon Glass Interactive Cursor Spotlight Layer */}
+        <div 
+          className="pointer-events-none fixed inset-0 z-0 transition-opacity duration-300 opacity-60 dark:opacity-30 mix-blend-screen"
+          style={{
+            background: `radial-gradient(450px circle at ${mousePosition.x}px ${mousePosition.y}px, rgba(0, 243, 255, 0.15) 0%, rgba(255, 0, 255, 0.1) 45%, rgba(0, 0, 0, 0) 80%)`
+          }}
+        />
+
+        {/* Content Container */}
+        <div className="relative z-10 flex flex-col min-h-screen">
+          
+          {/* Navbar */}
+          <nav className="sticky top-0 z-40 w-full backdrop-blur-lg bg-white/70 dark:bg-[#0a0a0a]/70 border-b border-gray-200 dark:border-white/10">
+            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+              <div className="flex justify-between h-20 items-center">
+                
+                {/* Logo */}
+                <div className="flex items-center cursor-pointer group" onClick={() => setView('home')}>
+                  <div className="bg-gradient-to-tr from-blue-600 to-indigo-600 p-2 rounded-xl text-white shadow-lg group-hover:scale-105 transition-transform">
+                    <BookOpen size={28} />
+                  </div>
+                  <span className="ml-3 text-2xl font-extrabold tracking-tight">
+                    <span className="text-glass-3d">Lumina</span><span className="font-light text-glass-3d-accent">Reads</span>
+                  </span>
+                </div>
+
+                {/* Desktop Nav */}
+                <div className="hidden md:flex items-center space-x-8">
+                  <div className="relative">
+                    <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400" size={18} />
+                    <input 
+                      type="text" 
+                      placeholder="Search books, authors..." 
+                      className="w-64 pl-10 pr-4 py-2.5 rounded-full bg-gray-100 dark:bg-[#1a1a1a] border border-transparent focus:border-blue-500 focus:bg-white dark:focus:bg-[#222] focus:ring-2 focus:ring-blue-500/20 transition-all outline-none"
+                      value={searchQuery}
+                      onChange={(e) => { 
+                        setSearchQuery(e.target.value); 
+                        setActiveCategory('All'); 
+                        setView('home'); 
+                      }}
+                    />
+                  </div>
+                  
+                  <div className="flex items-center space-x-4">
+                    <button onClick={() => setIsDarkMode(!isDarkMode)} className="p-2.5 rounded-full hover:bg-gray-200 dark:hover:bg-[#222] transition-colors text-gray-600 dark:text-gray-300">
+                      {isDarkMode ? <Sun size={22} /> : <Moon size={22} />}
+                    </button>
+                    
+                    <button onClick={() => requireAuth(() => setView('cart'))} className="p-2.5 rounded-full hover:bg-gray-200 dark:hover:bg-[#222] transition-colors relative text-gray-600 dark:text-gray-300">
+                      <ShoppingCart size={22} />
+                      {cartItems.length > 0 && (
+                        <span className="absolute top-0 right-0 inline-flex items-center justify-center px-2 py-1 text-xs font-bold leading-none text-white transform translate-x-1/4 -translate-y-1/4 bg-blue-600 rounded-full shadow-sm animate-fade-in">
+                          {cartItems.length}
+                        </span>
+                      )}
+                    </button>
+
+                    <button onClick={() => requireAuth(() => setView('profile'))} className="p-2.5 rounded-full hover:bg-gray-200 dark:hover:bg-[#222] transition-colors text-gray-600 dark:text-gray-300">
+                      {isAuthenticated ? (
+                        <img 
+                          src={userProfile?.photo || DEFAULT_AVATAR} 
+                          alt="avatar" 
+                          className="w-6 h-6 rounded-full object-cover ring-2 ring-blue-500"
+                        />
+                      ) : (
+                        <User size={22} />
+                      )}
+                    </button>
+                  </div>
+                </div>
+
+                {/* Mobile menu button */}
+                <div className="md:hidden flex items-center">
+                  <button onClick={() => setIsMenuOpen(!isMenuOpen)} className="p-2 text-gray-600 dark:text-gray-300">
+                    {isMenuOpen ? <X size={28} /> : <Menu size={28} />}
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {/* Mobile Menu */}
+            {isMenuOpen && (
+              <div className="md:hidden border-t border-gray-200 dark:border-white/10 bg-white dark:bg-[#0a0a0a] animate-slide-up">
+                <div className="px-4 pt-4 pb-6 space-y-4">
+                  <input 
+                    type="text" 
+                    placeholder="Search..." 
+                    className="w-full px-4 py-3 rounded-xl bg-gray-100 dark:bg-[#1a1a1a] border-none outline-none"
+                    value={searchQuery}
+                    onChange={(e) => { 
+                      setSearchQuery(e.target.value); 
+                      setActiveCategory('All'); 
+                      setView('home'); 
+                    }}
+                  />
+                  <div className="flex justify-around py-2 border-t border-gray-100 dark:border-white/5 pt-4">
+                    <button onClick={() => { setIsDarkMode(!isDarkMode); setIsMenuOpen(false); }} className="flex flex-col items-center p-2 text-gray-600 dark:text-gray-300">
+                      {isDarkMode ? <Sun size={24} /> : <Moon size={24} />}
+                      <span className="text-xs mt-1">Theme</span>
+                    </button>
+                    <button onClick={() => { requireAuth(() => setView('cart')); setIsMenuOpen(false); }} className="flex flex-col items-center p-2 relative text-gray-600 dark:text-gray-300">
+                      <ShoppingCart size={24} />
+                      {cartItems.length > 0 && <div className="absolute top-1 right-1 w-3 h-3 bg-blue-600 rounded-full border-2 border-white dark:border-[#0a0a0a]"></div>}
+                      <span className="text-xs mt-1">Cart</span>
+                    </button>
+                    <button onClick={() => { requireAuth(() => setView('profile')); setIsMenuOpen(false); }} className="flex flex-col items-center p-2 text-gray-600 dark:text-gray-300">
+                      <User size={24} />
+                      <span className="text-xs mt-1">Profile</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+          </nav>
+
+          {/* Main Content Area */}
+          <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 flex-grow">
+            {view === 'home' && <HomeView filteredBooks={filteredBooks} activeCategory={activeCategory} setActiveCategory={setActiveCategory} />}
+            {view === 'cart' && <CartView />}
+            {view === 'checkout' && <CheckoutView />}
+            {view === 'profile' && <ProfileView orders={orders} />}
+          </main>
+
+          {/* Footer */}
+          <footer className="bg-white dark:bg-[#111] border-t border-gray-200 dark:border-white/10 pt-16 pb-8 mt-auto">
+            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+              <div className="grid grid-cols-1 md:grid-cols-4 gap-12">
+                <div className="col-span-1 md:col-span-2">
+                   <div className="flex items-center mb-6">
+                    <div className="bg-gradient-to-tr from-blue-600 to-indigo-600 p-2 rounded-xl text-white">
+                      <BookOpen size={24} />
+                    </div>
+                    <span className="ml-3 text-2xl font-extrabold tracking-tight"><span className="text-glass-3d">Lumina</span><span className="font-light text-glass-3d-accent">Reads</span></span>
+                  </div>
+                  <p className="text-gray-500 dark:text-gray-400 max-w-sm mb-6 leading-relaxed">
+                    Discover premium literature, educational resources, and captivating fiction. Your journey to endless knowledge starts here.
+                  </p>
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold tracking-wider text-gray-900 dark:text-white uppercase mb-4">Quick Links</h3>
+                  <ul className="space-y-3 text-gray-500 dark:text-gray-400">
+                    <li><a href="#" className="hover:text-blue-600 dark:hover:text-blue-400 transition-colors">About Us</a></li>
+                    <li><a href="#" className="hover:text-blue-600 dark:hover:text-blue-400 transition-colors">Contact</a></li>
+                    <li><a href="#" className="hover:text-blue-600 dark:hover:text-blue-400 transition-colors">Privacy Policy</a></li>
+                    <li><a href="#" className="hover:text-blue-600 dark:hover:text-blue-400 transition-colors">Terms of Service</a></li>
+                  </ul>
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold tracking-wider text-gray-900 dark:text-white uppercase mb-4">Connect</h3>
+                  <div className="flex space-x-4">
+                    <div className="w-10 h-10 rounded-full bg-gray-100 dark:bg-[#222] flex items-center justify-center hover:bg-blue-100 dark:hover:bg-blue-900/30 cursor-pointer transition-colors">
+                      <svg className="w-5 h-5 text-gray-600 dark:text-gray-400" fill="currentColor" viewBox="0 0 24 24"><path d="M24 4.557c-.883.392-1.832.656-2.828.775 1.017-.609 1.798-1.574 2.165-2.724-.951.564-2.005.974-3.127 1.195-.897-.957-2.178-1.555-3.594-1.555-3.179 0-5.515 2.966-4.797 6.045-4.091-.205-7.719-2.165-10.148-5.144-1.29 2.213-.669 5.108 1.523 6.574-.806-.026-1.566-.247-2.229-.616-.054 2.281 1.581 4.415 3.949 4.89-.693.188-1.452.232-2.224.084.626 1.956 2.444 3.379 4.6 3.419-2.07 1.623-4.678 2.348-7.29 2.04 2.179 1.397 4.768 2.212 7.548 2.212 9.142 0 14.307-7.721 13.995-14.646.962-.695 1.797-1.562 2.457-2.549z"/></svg>
+                    </div>
+                    <div className="w-10 h-10 rounded-full bg-gray-100 dark:bg-[#222] flex items-center justify-center hover:bg-blue-100 dark:hover:bg-blue-900/30 cursor-pointer transition-colors">
+                      <svg className="w-5 h-5 text-gray-600 dark:text-gray-400" fill="currentColor" viewBox="0 0 24 24"><path d="M12 2.163c3.204 0 3.584.012 4.85.07 3.252.148 4.771 1.691 4.919 4.919.058 1.265.069 1.645.069 4.849 0 3.205-.012 3.584-.069 4.849-.149 3.225-1.664 4.771-4.919 4.919-1.266.058-1.644.07-4.85.07-3.204 0-3.584-.012-4.849-.07-3.26-.149-4.771-1.699-4.919-4.92-.058-1.265-.07-1.644-.07-4.849 0-3.204.013-3.583.07-4.849.149-3.227 1.664-4.771 4.919-4.919 1.266-.057 1.645-.069 4.849-.069zm0-2.163c-3.259 0-3.667.014-4.947.072-4.358.2-6.78 2.618-6.98 6.98-.059 1.281-.073 1.689-.073 4.948 0 3.259.014 3.668.072 4.948.2 4.358 2.618 6.78 6.98 6.98 1.281.058 1.689.072 4.948.072 3.259 0 3.668-.014 4.948-.072 4.354-.2 6.782-2.618 6.979-6.98.059-1.28.073-1.689.073-4.948 0-3.259-.014-3.667-.072-4.947-.196-4.354-2.617-6.78-6.979-6.98-1.281-.059-1.69-.073-4.949-.073zm0 5.838c-3.403 0-6.162 2.759-6.162 6.162s2.759 6.163 6.162 6.163 6.162-2.759 6.162-6.163c0-3.403-2.759-6.162-6.162-6.162zm0 10.162c-2.209 0-4-1.79-4-4 0-2.209 1.791-4 4-4s4 1.791 4 4c0 2.21-1.791 4-4 4zm6.406-11.845c-.796 0-1.441.645-1.441 1.44s.645 1.44 1.441 1.44c.795 0 1.439-.645 1.439-1.44s-.644-1.44-1.439-1.44z"/></svg>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <div className="border-t border-gray-200 dark:border-white/10 mt-12 pt-8 flex flex-col md:flex-row justify-between items-center text-sm text-gray-500 dark:text-gray-400">
+                <p>&copy; 2026 LuminaReads. All rights reserved.</p>
+                <div className="flex space-x-4 mt-4 md:mt-0">
+                  <span>Secure Payments via</span>
+                  <div className="flex space-x-2">
+                    <CreditCard size={20} />
+                  </div>
+                </div>
+              </div>
+            </div>
+          </footer>
+
+        </div>
+
+        {/* Modals & Dialogs */}
+        {showAuthModal && <AuthModal onClose={() => setShowAuthModal(false)} onLogin={handleLoginSubmit} />}
+        {showEditProfileModal && (
+          <EditProfileModal 
+            onClose={() => setShowEditProfileModal(false)} 
+            onSave={handleLoginSubmit} 
+            currentProfile={userProfile}
+          />
+        )}
+        {selectedBuyNowBook && (
+          <BuyNowOptionModal 
+            book={selectedBuyNowBook} 
+            onClose={() => setSelectedBuyNowBook(null)} 
+            onSelectOption={handleBuyOption}
+          />
+        )}
+
+      </div>
+    </StoreContext.Provider>
+  );
+}
+
+// --- Views ---
+
+const HomeView = ({ filteredBooks, activeCategory, setActiveCategory }) => {
+  return (
+    <div className="space-y-16 animate-fade-in relative z-10">
+      {/* Hero Section */}
+      <section className="relative rounded-[2.5rem] overflow-hidden bg-gradient-to-br from-blue-600 to-indigo-900 shadow-2xl">
+        <div className="absolute inset-0 bg-[url('https://images.unsplash.com/photo-1568667256549-094345857637?auto=format&fit=crop&q=80&w=2000')] bg-cover bg-center mix-blend-overlay opacity-30"></div>
+        <div className="relative z-10 px-8 py-20 md:py-32 md:px-20 max-w-4xl">
+          <h1 className="text-5xl md:text-7xl font-black mb-6 leading-tight tracking-tight">
+            <span className="text-glass-3d-hero">Dive into </span><br/>
+            <span className="text-glass-3d-hero-accent">Different Worlds.</span>
+          </h1>
+          <p className="text-xl text-blue-100 mb-10 max-w-2xl font-light">
+            Discover a curated collection of premium literature. Read, learn, and expand your horizons with LuminaReads.
+          </p>
+          <div className="flex flex-col sm:flex-row gap-4">
+            <Button3D variant="primary" onClick={() => document.getElementById('bestsellers').scrollIntoView({ behavior: 'smooth' })}>
+              Shop Bestsellers
+            </Button3D>
+            <Button3D variant="secondary" className="bg-white/10 backdrop-blur-md text-white hover:bg-white/20 shadow-[0_4px_0_rgba(0,0,0,0.3)] border border-white/20">
+              Explore Categories
+            </Button3D>
+          </div>
+        </div>
+      </section>
+
+      {/* Categories */}
+      <section>
+        <div className="flex items-center justify-between mb-8">
+          <h2 className="text-2xl font-bold text-glass-3d">Browse Categories</h2>
+        </div>
+        <div className="flex overflow-x-auto hide-scrollbar gap-4 pb-4">
+          {CATEGORIES.map(cat => (
+            <button 
+              key={cat} 
+              onClick={() => setActiveCategory(cat)}
+              className={`px-6 py-3 rounded-full font-medium whitespace-nowrap transition-all duration-300 border ${
+                activeCategory === cat 
+                  ? 'bg-gray-900 text-white border-gray-900 dark:bg-white dark:text-gray-900 dark:border-white shadow-md transform -translate-y-1' 
+                  : 'bg-white dark:bg-[#1a1a1a] text-gray-600 dark:text-gray-300 border-gray-200 dark:border-white/10 hover:border-gray-300 dark:hover:border-white/20'
+              }`}
+            >
+              {cat}
+            </button>
+          ))}
+        </div>
+      </section>
+
+      {/* Book Grid */}
+      <section id="bestsellers" className="pb-12">
+        <h2 className="text-3xl font-extrabold mb-8 flex items-center">
+          <span className="text-glass-3d">{activeCategory === 'All' ? 'Trending Bestsellers' : `${activeCategory} Books`}</span>
+          <div className="ml-4 h-1 flex-grow bg-gradient-to-r from-gray-200 to-transparent dark:from-white/10 rounded-full"></div>
+        </h2>
+        
+        {filteredBooks.length > 0 ? (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8">
+            {filteredBooks.map(book => <BookCard key={book.id} book={book} />)}
+          </div>
+        ) : (
+          <div className="text-center py-20 bg-white/50 dark:bg-[#1a1a1a]/50 rounded-3xl border border-dashed border-gray-300 dark:border-white/10">
+            <BookOpen size={48} className="mx-auto text-gray-400 mb-4" />
+            <h3 className="text-xl font-bold text-gray-600 dark:text-gray-300">No books found</h3>
+            <p className="text-gray-500 mt-2">Try adjusting your search or category filter.</p>
+          </div>
+        )}
+      </section>
+    </div>
+  );
+};
+
+const BookCard = ({ book }) => {
+  const { handleBuyNowClick, wishlist, toggleWishlist } = useStore();
+  const isWishlisted = wishlist.includes(book.id);
+
+  return (
+    <div className="group flex flex-col bg-white dark:bg-[#151515] rounded-3xl overflow-hidden border border-gray-100 dark:border-white/5 shadow-sm hover:shadow-2xl transition-all duration-500 hover:-translate-y-2 relative z-10">
+      <div className="relative aspect-[3/4] overflow-hidden bg-gray-100 dark:bg-gray-800 p-6 flex items-center justify-center">
+        <div className="absolute inset-0 bg-gradient-to-t from-black/50 to-transparent opacity-0 group-hover:opacity-100 transition-opacity z-10"></div>
+        <img 
+          src={book.image} 
+          alt={book.title} 
+          className="w-full h-full object-cover rounded-md shadow-2xl group-hover:scale-110 transition-transform duration-700 ease-in-out"
+          loading="lazy"
+        />
+        <button 
+          onClick={() => toggleWishlist(book.id)}
+          className={`absolute top-4 right-4 z-20 p-3 rounded-full backdrop-blur-md transition-all ${
+            isWishlisted 
+              ? 'bg-white/90 text-red-500 shadow-md scale-110' 
+              : 'bg-black/20 text-white hover:bg-white/90 hover:text-red-500'
+          }`}
+        >
+          <Heart size={20} fill={isWishlisted ? "currentColor" : "none"} className={isWishlisted ? "animate-pulse" : ""} />
+        </button>
+        {book.bestSeller && (
+          <div className="absolute top-4 left-4 z-20 px-3 py-1 bg-yellow-400 text-yellow-900 text-xs font-black uppercase tracking-wider rounded-full shadow-md">
+            Bestseller
+          </div>
+        )}
+      </div>
+      
+      <div className="p-6 flex flex-col flex-grow">
+        <div className="flex items-center space-x-1 mb-2 text-yellow-500">
+          <Star size={16} fill="currentColor" />
+          <span className="text-sm font-semibold text-gray-700 dark:text-gray-300 ml-1">{book.rating}</span>
+          <span className="text-xs text-gray-400">({book.reviews})</span>
+        </div>
+        <h3 className="text-lg font-bold mb-1 text-gray-900 dark:text-white line-clamp-1 group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors">{book.title}</h3>
+        <p className="text-sm text-gray-500 dark:text-gray-400 mb-2 font-medium">{book.author}</p>
+
+        {/* Premium Book Metadata Summary */}
+        <div className="flex items-center space-x-4 mb-3 text-xs font-semibold text-gray-500 dark:text-gray-400 bg-gray-50 dark:bg-[#1a1a1a] p-2 rounded-xl border border-gray-200/40 dark:border-white/5">
+          <span className="flex items-center text-blue-500"><FileText size={14} className="mr-1" /> {book.pages} pages</span>
+          <span className="flex items-center text-purple-500"><Layers size={14} className="mr-1" /> {book.chapters} chapters</span>
+        </div>
+
+        {/* Brief Narrative Summary */}
+        <p className="text-xs text-gray-400 dark:text-gray-500 line-clamp-2 leading-relaxed mb-4 italic">
+          "{book.description}"
+        </p>
+        
+        <div className="mt-auto flex items-center justify-between pt-4 border-t border-gray-100 dark:border-white/5">
+          <span className="text-2xl font-black text-gray-900 dark:text-white">${book.price.toFixed(2)}</span>
+          <Button3D variant="primary" onClick={() => handleBuyNowClick(book)} className="px-5 py-2.5 text-sm shadow-[0_3px_0_rgb(37,99,235)] active:translate-y-[1px]">
+            Buy Now
+          </Button3D>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+const CartView = () => {
+  const { cartItems, cartTotal, updateCartQuantity, setView } = useStore();
+
+  if (cartItems.length === 0) {
+    return (
+      <div className="flex flex-col items-center justify-center py-32 animate-fade-in relative z-10">
+        <div className="w-32 h-32 bg-gray-100 dark:bg-[#1a1a1a] rounded-full flex items-center justify-center mb-6">
+          <ShoppingCart size={48} className="text-gray-300 dark:text-gray-600" />
+        </div>
+        <h2 className="text-3xl font-extrabold mb-4">Your cart is empty</h2>
+        <p className="text-gray-500 mb-8 max-w-md text-center">Looks like you haven't added any books to your cart yet. Discover your next great read.</p>
+        <Button3D onClick={() => setView('home')}>Start Shopping</Button3D>
+      </div>
+    );
+  }
+
+  return (
+    <div className="animate-fade-in max-w-5xl mx-auto relative z-10">
+      <div className="flex items-center mb-8">
+        <button onClick={() => setView('home')} className="p-2 mr-4 bg-gray-100 dark:bg-[#222] rounded-full hover:bg-gray-200 dark:hover:bg-[#333] transition-colors">
+          <ArrowLeft size={20} />
+        </button>
+        <h1 className="text-3xl font-extrabold text-glass-3d">Shopping Cart</h1>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-12">
+        <div className="lg:col-span-2 space-y-6">
+          {cartItems.map((item) => (
+            <div key={item.docId} className="flex flex-col sm:flex-row items-center bg-white dark:bg-[#151515] p-4 rounded-3xl border border-gray-100 dark:border-white/5 shadow-sm">
+              <div className="w-24 h-32 flex-shrink-0 rounded-xl overflow-hidden mb-4 sm:mb-0 sm:mr-6">
+                <img src={item.book.image} alt={item.book.title} className="w-full h-full object-cover" />
+              </div>
+              <div className="flex-grow text-center sm:text-left">
+                <h3 className="text-lg font-bold text-gray-900 dark:text-white">{item.book.title}</h3>
+                <p className="text-sm text-gray-500 mb-4">{item.book.author}</p>
+                <div className="flex items-center justify-center sm:justify-start space-x-4">
+                  <div className="flex items-center bg-gray-100 dark:bg-[#222] rounded-full p-1">
+                    <button onClick={() => updateCartQuantity(item.docId, item.quantity, -1)} className="p-1.5 rounded-full hover:bg-white dark:hover:bg-[#333] transition-colors">
+                      <Minus size={16} />
+                    </button>
+                    <span className="w-8 text-center font-bold">{item.quantity}</span>
+                    <button onClick={() => updateCartQuantity(item.docId, item.quantity, 1)} className="p-1.5 rounded-full hover:bg-white dark:hover:bg-[#333] transition-colors">
+                      <Plus size={16} />
+                    </button>
+                  </div>
+                  <button onClick={() => updateCartQuantity(item.docId, item.quantity, -item.quantity)} className="text-red-500 hover:text-red-600 p-2">
+                    <Trash2 size={20} />
+                  </button>
+                </div>
+              </div>
+              <div className="mt-4 sm:mt-0 text-right">
+                <p className="text-2xl font-black">${(item.book.price * item.quantity).toFixed(2)}</p>
+              </div>
+            </div>
+          ))}
+        </div>
+
+        <div className="lg:col-span-1">
+          <GlassCard className="p-8 sticky top-28">
+            <h2 className="text-xl font-bold mb-6">Order Summary</h2>
+            <div className="space-y-4 text-sm font-medium">
+              <div className="flex justify-between text-gray-600 dark:text-gray-400">
+                <span>Subtotal</span>
+                <span>${cartTotal.toFixed(2)}</span>
+              </div>
+              <div className="flex justify-between text-gray-600 dark:text-gray-400">
+                <span>Shipping</span>
+                <span>Free</span>
+              </div>
+              <div className="flex justify-between text-gray-600 dark:text-gray-400">
+                <span>Tax</span>
+                <span>${(cartTotal * 0.08).toFixed(2)}</span>
+              </div>
+              <div className="pt-4 border-t border-gray-200 dark:border-white/10 flex justify-between items-center mt-4">
+                <span className="text-lg font-bold">Total</span>
+                <span className="text-3xl font-black text-blue-600 dark:text-blue-400">${(cartTotal * 1.08).toFixed(2)}</span>
+              </div>
+            </div>
+            <Button3D className="w-full mt-8" onClick={() => setView('checkout')}>
+              Proceed to Checkout
+            </Button3D>
+            <div className="mt-6 flex items-center justify-center space-x-2 text-sm text-gray-500">
+              <CheckCircle size={16} className="text-green-500" />
+              <span>Secure Checkout Guaranteed</span>
+            </div>
+          </GlassCard>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+const CheckoutView = () => {
+  const { cartTotal, checkout, setView, userProfile } = useStore();
+  const [formData, setFormData] = useState({
+    name: userProfile?.name || '',
+    address: userProfile?.address || '',
+    city: userProfile?.city || '',
+    zip: userProfile?.zip || ''
+  });
+  const [isProcessing, setIsProcessing] = useState(false);
+
+  // Sync profile details if they update asynchronously
+  useEffect(() => {
+    if (userProfile) {
+      setFormData({
+        name: userProfile.name || '',
+        address: userProfile.address || '',
+        city: userProfile.city || '',
+        zip: userProfile.zip || ''
+      });
+    }
+  }, [userProfile]);
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setIsProcessing(true);
+    setTimeout(async () => {
+      await checkout(formData);
+      setIsProcessing(false);
+    }, 1500);
+  };
+
+  return (
+    <div className="max-w-3xl mx-auto animate-fade-in relative z-10">
+       <div className="flex items-center mb-8">
+        <button onClick={() => setView('cart')} className="p-2 mr-4 bg-gray-100 dark:bg-[#222] rounded-full hover:bg-gray-200 dark:hover:bg-[#333] transition-colors">
+          <ArrowLeft size={20} />
+        </button>
+        <h1 className="text-3xl font-extrabold text-glass-3d">Checkout</h1>
+      </div>
+
+      <GlassCard className="p-8 md:p-12">
+        <form onSubmit={handleSubmit} className="space-y-6">
+          <div>
+            <h2 className="text-xl font-bold mb-4 flex items-center"><Package className="mr-2" size={20}/> Shipping Address</h2>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="col-span-1 sm:col-span-2">
+                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Full Name</label>
+                <input required type="text" className="w-full px-4 py-3 rounded-xl bg-gray-50 dark:bg-[#222] border border-gray-200 dark:border-white/10 focus:ring-2 focus:ring-blue-500 outline-none transition-all" value={formData.name} onChange={e => setFormData({...formData, name: e.target.value})} />
+              </div>
+              <div className="col-span-1 sm:col-span-2">
+                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Street Address</label>
+                <input required type="text" className="w-full px-4 py-3 rounded-xl bg-gray-50 dark:bg-[#222] border border-gray-200 dark:border-white/10 focus:ring-2 focus:ring-blue-500 outline-none transition-all" value={formData.address} onChange={e => setFormData({...formData, address: e.target.value})} />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">City</label>
+                <input required type="text" className="w-full px-4 py-3 rounded-xl bg-gray-50 dark:bg-[#222] border border-gray-200 dark:border-white/10 focus:ring-2 focus:ring-blue-500 outline-none transition-all" value={formData.city} onChange={e => setFormData({...formData, city: e.target.value})} />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">ZIP / Postal Code</label>
+                <input required type="text" className="w-full px-4 py-3 rounded-xl bg-gray-50 dark:bg-[#222] border border-gray-200 dark:border-white/10 focus:ring-2 focus:ring-blue-500 outline-none transition-all" value={formData.zip} onChange={e => setFormData({...formData, zip: e.target.value})} />
+              </div>
+            </div>
+          </div>
+
+          <div className="pt-8 border-t border-gray-200 dark:border-white/10">
+             <h2 className="text-xl font-bold mb-4 flex items-center"><CreditCard className="mr-2" size={20}/> Payment Method</h2>
+             <div className="p-4 border-2 border-blue-500 rounded-xl bg-blue-50 dark:bg-blue-900/20 relative">
+               <div className="absolute top-4 right-4">
+                 <CheckCircle className="text-blue-600" size={24} />
+               </div>
+               <p className="font-bold text-blue-900 dark:text-blue-100">Secure Online Payment</p>
+               <p className="text-sm text-blue-700 dark:text-blue-300 mt-1">Payment is processed securely. (Demo Mode)</p>
+             </div>
+          </div>
+
+          <div className="pt-8 flex flex-col sm:flex-row items-center justify-between border-t border-gray-200 dark:border-white/10">
+            <div className="mb-4 sm:mb-0 text-center sm:text-left">
+              <p className="text-sm text-gray-500">Total to pay</p>
+              <p className="text-3xl font-black text-gray-900 dark:text-white">${(cartTotal * 1.08).toFixed(2)}</p>
+            </div>
+            <Button3D type="submit" disabled={isProcessing} className="w-full sm:w-auto px-12 py-4 text-lg">
+              {isProcessing ? 'Processing...' : 'Place Order'}
+            </Button3D>
+          </div>
+        </form>
+      </GlassCard>
+    </div>
+  );
+};
+
+// --- Beautiful Simulated Interactive Tracking Map Component ---
+const InteractiveTrackingMap = ({ order }) => {
+  const destinationCity = order.shippingDetails?.city || "Your Location";
+  
+  return (
+    <div className="mt-6 bg-[#121214] dark:bg-[#0c0c0e] rounded-3xl p-6 border border-gray-200/50 dark:border-white/5 shadow-2xl relative overflow-hidden">
+      {/* Grid Pattern and Ambient Radar Pulse */}
+      <div className="absolute inset-0 bg-[radial-gradient(#1e293b_1px,transparent_1px)] [background-size:16px_16px] opacity-35"></div>
+      
+      <div className="relative z-10 flex flex-col lg:flex-row gap-6">
+        
+        {/* Glowing Interactive SVG Route Map */}
+        <div className="flex-1 h-56 rounded-2xl bg-black/40 border border-white/5 relative overflow-hidden shadow-inner">
+          
+          {/* Simulated topographical radar lines */}
+          <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-64 h-64 border border-blue-500/10 rounded-full animate-pulse"></div>
+          <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-96 h-96 border border-blue-500/5 rounded-full animate-ping [animation-duration:4s]"></div>
+
+          <svg className="w-full h-full" viewBox="0 0 500 200" fill="none" xmlns="http://www.w3.org/2000/svg">
+            {/* Elegant Path Line */}
+            <path 
+              d="M 60,100 C 150,40 200,160 300,70 C 380,10 410,130 440,100" 
+              stroke="#1e293b" 
+              strokeWidth="4" 
+              strokeLinecap="round"
+            />
+            {/* Pulsing Active Transit Glowing Line */}
+            <path 
+              d="M 60,100 C 150,40 200,160 300,70 C 380,10 410,130 440,100" 
+              stroke="url(#glowGradient)" 
+              strokeWidth="4" 
+              strokeLinecap="round" 
+              className="animate-dash"
+              strokeDasharray="15, 15"
+            />
+
+            {/* Hub Node 1: Gurugram Central Warehouse */}
+            <g transform="translate(60, 100)">
+              <circle r="12" fill="#3b82f6" className="animate-ping opacity-25" />
+              <circle r="7" fill="#2563eb" />
+              <circle r="3" fill="#ffffff" />
+            </g>
+
+            {/* Hub Node 2: Sorting Facility */}
+            <g transform="translate(190, 80)">
+              <circle r="6" fill="#10b981" />
+              <circle r="2" fill="#ffffff" />
+            </g>
+
+            {/* Active Moving Agent (Van) along the Route */}
+            <g transform="translate(300, 70)" className="animate-bounce">
+              <circle r="16" fill="#a855f7" className="animate-ping opacity-35" />
+              <rect x="-8" y="-8" width="16" height="16" rx="4" fill="#a855f7" />
+              <path d="M-4 -2 H2 M-4 2 H4" stroke="#ffffff" strokeWidth="1.5" strokeLinecap="round" />
+            </g>
+
+            {/* Hub Node 3: Your Destination Doorstep */}
+            <g transform="translate(440, 100)">
+              <circle r="14" fill="#ec4899" className="animate-ping opacity-25" />
+              <circle r="8" fill="#db2777" />
+              <circle r="3" fill="#ffffff" />
+            </g>
+
+            <defs>
+              <linearGradient id="glowGradient" x1="0%" y1="0%" x2="100%" y2="0%">
+                <stop offset="0%" stopColor="#00f3ff" />
+                <stop offset="50%" stopColor="#ff00ff" />
+                <stop offset="100%" stopColor="#ff7aff" />
+              </linearGradient>
+            </defs>
+          </svg>
+
+          {/* Location Markers Information Overlays */}
+          <div className="absolute top-4 left-4 bg-[#111]/90 backdrop-blur-md px-3 py-1.5 rounded-xl border border-white/5 text-[10px] font-bold flex items-center">
+            <Compass className="text-blue-400 mr-1.5 animate-spin [animation-duration:8s]" size={12} />
+            <span>ORIGIN: GURUGRAM HUB</span>
+          </div>
+
+          <div className="absolute bottom-4 right-4 bg-[#111]/90 backdrop-blur-md px-3 py-1.5 rounded-xl border border-white/5 text-[10px] font-bold flex items-center">
+            <Navigation className="text-pink-500 mr-1.5 animate-pulse" size={12} />
+            <span className="uppercase">DEST: {destinationCity}</span>
+          </div>
+        </div>
+
+        {/* Milestone Steps Timeline Panel */}
+        <div className="lg:w-72 flex flex-col justify-between">
+          <div className="space-y-4">
+            <div className="flex items-center space-x-2">
+              <Truck className="text-blue-400 animate-pulse" size={18} />
+              <h4 className="text-sm font-extrabold uppercase tracking-widest text-glass-3d">Live Transit Logs</h4>
+            </div>
+
+            <div className="relative border-l border-gray-800 dark:border-white/10 ml-3.5 pl-6 space-y-4">
+              {/* Step 1 */}
+              <div className="relative">
+                <span className="absolute -left-[31px] top-0.5 bg-green-500 text-white p-1 rounded-full text-xs">
+                  <CheckCircle size={10} />
+                </span>
+                <p className="text-xs font-bold text-gray-800 dark:text-gray-100">Ordered & Confirmed</p>
+                <p className="text-[10px] text-gray-400">Gurugram Central Warehouse</p>
+              </div>
+
+              {/* Step 2 */}
+              <div className="relative">
+                <span className="absolute -left-[31px] top-0.5 bg-green-500 text-white p-1 rounded-full text-xs">
+                  <CheckCircle size={10} />
+                </span>
+                <p className="text-xs font-bold text-gray-800 dark:text-gray-100">Dispatched from Sorting Unit</p>
+                <p className="text-[10px] text-gray-400">In-Transit via Air Express</p>
+              </div>
+
+              {/* Step 3 */}
+              <div className="relative">
+                <span className="absolute -left-[31px] top-0.5 bg-blue-500 text-white p-1 rounded-full text-xs animate-pulse">
+                  <Clock size={10} />
+                </span>
+                <p className="text-xs font-bold text-blue-400">Out for Local Delivery</p>
+                <p className="text-[10px] text-gray-500">Simulating last-mile transit to destination</p>
+              </div>
+            </div>
+          </div>
+
+          <div className="mt-4 pt-4 border-t border-white/5 flex items-center justify-between text-xs text-gray-400 font-semibold">
+            <span>Carrier Partner:</span>
+            <span className="text-white font-extrabold text-glass-3d-accent bg-blue-500/10 px-2 py-0.5 rounded-md">Lumina Express</span>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  );
+};
+
+const ProfileView = ({ orders }) => {
+  const { userProfile, logout, wishlist, setShowEditProfileModal } = useStore();
+  const [activeTab, setActiveTab] = useState('orders');
+
+  const wishlistedBooks = MOCK_BOOKS.filter(b => wishlist.includes(b.id));
+
+  return (
+    <div className="max-w-5xl mx-auto animate-fade-in relative z-10">
+      <div className="flex flex-col md:flex-row items-start md:items-center justify-between mb-12 bg-white dark:bg-[#1a1a1a] p-8 rounded-3xl shadow-sm border border-gray-100 dark:border-white/5">
+        <div className="flex items-center">
+          <div className="relative group">
+            <img 
+              src={userProfile?.photo || DEFAULT_AVATAR} 
+              alt="avatar" 
+              className="w-24 h-24 rounded-2xl object-cover shadow-lg border-2 border-indigo-500 ring-4 ring-indigo-500/20"
+            />
+            <button 
+              onClick={() => setShowEditProfileModal(true)}
+              className="absolute -bottom-2 -right-2 p-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl shadow-lg transition-transform hover:scale-110 active:scale-95"
+            >
+              <Camera size={14} />
+            </button>
+          </div>
+          <div className="ml-6">
+            <h1 className="text-3xl font-extrabold text-glass-3d">{userProfile?.name || 'User'}</h1>
+            <p className="text-gray-500 font-semibold text-sm flex items-center mt-1">
+              <Phone size={14} className="mr-1 text-teal-400" /> {userProfile?.phone || 'No phone number'}
+            </p>
+            {userProfile?.email && (
+              <p className="text-gray-400 text-xs flex items-center mt-1">
+                <Mail size={12} className="mr-1 text-indigo-400" /> {userProfile?.email}
+              </p>
+            )}
+            {userProfile?.address && (
+              <p className="text-xs text-gray-400 mt-1.5 flex items-center">
+                <MapPin size={12} className="mr-1 text-blue-400" /> {userProfile.address}, {userProfile.city}
+              </p>
+            )}
+          </div>
+        </div>
+        <div className="flex flex-col sm:flex-row gap-4 mt-6 md:mt-0">
+          <Button3D variant="secondary" onClick={() => setShowEditProfileModal(true)} className="flex items-center">
+            <Edit2 size={16} className="mr-2" /> Edit Profile
+          </Button3D>
+          <Button3D variant="icon" onClick={logout} className="text-red-500 hover:text-red-400">
+            <span className="flex items-center"><LogOut size={18} className="mr-2"/> Sign Out</span>
+          </Button3D>
+        </div>
+      </div>
+
+      <div className="mb-8 flex space-x-4 border-b border-gray-200 dark:border-white/10 pb-1">
+        <button 
+          onClick={() => setActiveTab('orders')}
+          className={`pb-3 px-2 font-bold text-lg transition-colors border-b-2 ${activeTab === 'orders' ? 'border-blue-600 text-blue-600 dark:border-blue-400 dark:text-blue-400' : 'border-transparent text-gray-500 hover:text-gray-800 dark:hover:text-gray-300'}`}
+        >
+          Order History
+        </button>
+        <button 
+          onClick={() => setActiveTab('wishlist')}
+          className={`pb-3 px-2 font-bold text-lg transition-colors border-b-2 ${activeTab === 'wishlist' ? 'border-blue-600 text-blue-600 dark:border-blue-400 dark:text-blue-400' : 'border-transparent text-gray-500 hover:text-gray-800 dark:hover:text-gray-300'}`}
+        >
+          Wishlist ({wishlist.length})
+        </button>
+      </div>
+
+      {activeTab === 'orders' && (
+        <div className="space-y-6">
+          {orders.length > 0 ? orders.map((order, idx) => {
+            // Dynamic Delivery Date (Order Date + 4 Days)
+            const orderDate = new Date(order.createdAt);
+            const deliveryDate = new Date(orderDate);
+            deliveryDate.setDate(orderDate.getDate() + 4);
+            const deliveryFormatted = deliveryDate.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' });
+
+            return (
+              <GlassCard key={order.id || idx} className="p-6">
+                <div className="flex flex-wrap justify-between items-center border-b border-gray-200 dark:border-white/10 pb-4 mb-4">
+                  <div>
+                    <p className="text-sm text-gray-500">Order ID: <span className="font-mono text-gray-900 dark:text-gray-300">{order.id || `LOCAL_SYNC_${idx}`}</span></p>
+                    <p className="text-sm text-gray-500">{orderDate.toLocaleDateString()} • {order.items.length} items</p>
+                  </div>
+                  <div className="text-right mt-2 sm:mt-0">
+                    <span className="inline-flex items-center px-3 py-1 rounded-full text-sm font-bold bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-400 animate-pulse">
+                      <Clock size={14} className="mr-1"/> {order.status}
+                    </span>
+                    <p className="text-2xl font-black mt-1">${(order.total * 1.08).toFixed(2)}</p>
+                  </div>
+                </div>
+
+                {/* List of Ordered Books with Delivery Dates under them */}
+                <div className="space-y-4">
+                  {order.items.map(item => {
+                    const book = item.book || MOCK_BOOKS.find(b => b.id === item.bookId);
+                    if (!book) return null;
+                    return (
+                      <div key={item.bookId} className="flex items-center bg-gray-50/50 dark:bg-[#1f1f23]/40 p-4 rounded-2xl border border-gray-200/20 dark:border-white/5">
+                        <img src={book.image} alt={book.title} className="w-16 h-22 rounded-xl object-cover shadow-md mr-4" />
+                        <div>
+                          <h4 className="text-sm font-bold text-gray-900 dark:text-white line-clamp-1">{book.title}</h4>
+                          <p className="text-xs text-gray-500 font-medium">{book.author} (x{item.quantity})</p>
+                          
+                          {/* Delivery Date Display right under product */}
+                          <div className="flex items-center space-x-1.5 mt-2 text-xs font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 px-2.5 py-1 rounded-lg w-max">
+                            <Calendar size={12} />
+                            <span>Estimated Delivery: {deliveryFormatted}</span>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {/* Premium Interactive Live Tracking Map Dashboard */}
+                <InteractiveTrackingMap order={order} />
+              </GlassCard>
+            );
+          }) : (
+            <div className="text-center py-20 text-gray-500">
+              <Package size={48} className="mx-auto mb-4 opacity-50" />
+              <p className="text-xl font-medium">No orders yet.</p>
+            </div>
+          )}
+        </div>
+      )}
+
+      {activeTab === 'wishlist' && (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8">
+          {wishlistedBooks.length > 0 ? wishlistedBooks.map(book => (
+            <BookCard key={book.id} book={book} />
+          )) : (
+            <div className="col-span-full text-center py-20 text-gray-500">
+              <Heart size={48} className="mx-auto mb-4 opacity-50" />
+              <p className="text-xl font-medium">Your wishlist is empty.</p>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+};
+
+const AuthModal = ({ onClose, onLogin }) => {
+  const [isLogin, setIsLogin] = useState(true);
+  const [showVerification, setShowVerification] = useState(false);
+  const [verificationCode, setVerificationCode] = useState('');
+  const [timer, setTimer] = useState(45);
+  const [isProcessing, setIsProcessing] = useState(false);
+
+  const [formData, setFormData] = useState({ 
+    phone: '', 
+    email: '',
+    password: '',
+    name: '',
+    address: '',
+    city: '',
+    zip: '',
+    photo: DEFAULT_AVATAR
+  });
+
+  useEffect(() => {
+    let interval;
+    if (showVerification && timer > 0) {
+      interval = setInterval(() => setTimer((t) => t - 1), 1000);
+    }
+    return () => clearInterval(interval);
+  }, [showVerification, timer]);
+
+  // Image reader for photo upload
+  const handlePhotoUpload = (e) => {
+    const file = e.target.files[0];
+    if (file) {
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        setFormData(prev => ({ ...prev, photo: reader.result }));
+      };
+      reader.readAsDataURL(file);
+    }
+  };
+
+  const handleInitialSubmit = (e) => {
+    e.preventDefault();
+    setIsProcessing(true);
+    
+    // Simulate sending simulated code
+    setTimeout(() => {
+      setIsProcessing(false);
+      setShowVerification(true);
+      setTimer(45);
+    }, 1200);
+  };
+
+  const handleVerifyCodeSubmit = (e) => {
+    e.preventDefault();
+    if (verificationCode.trim().length === 6) {
+      // Map emailOrPhone to what Firebase or our sync expects
+      onLogin({
+        ...formData,
+        emailOrPhone: formData.phone || formData.email
+      });
+    }
+  };
+
+  const resendCode = () => {
+    setTimer(45);
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-fade-in">
+      <div className="absolute inset-0" onClick={onClose}></div>
+      <GlassCard className="relative w-full max-w-lg p-6 md:p-10 animate-slide-up shadow-2xl max-h-[90vh] overflow-y-auto hide-scrollbar">
+        <button onClick={onClose} className="absolute top-4 right-4 p-2 text-gray-500 hover:text-gray-900 dark:hover:text-white rounded-full hover:bg-gray-100 dark:hover:bg-[#222] transition-colors">
+          <X size={24} />
+        </button>
+        
+        {!showVerification ? (
+          <>
+            <div className="text-center mb-6">
+              <h2 className="text-3xl font-black mb-2 text-glass-3d">{isLogin ? 'Welcome Back' : 'Create Account'}</h2>
+              <p className="text-gray-500 text-sm">Experience the premium way to buy books.</p>
+            </div>
+
+            <form onSubmit={handleInitialSubmit} className="space-y-4">
+              
+              {/* Optional Photo Selection during Sign Up */}
+              {!isLogin && (
+                <div className="flex flex-col items-center mb-4">
+                  <div className="relative group cursor-pointer">
+                    <img 
+                      src={formData.photo} 
+                      alt="Avatar" 
+                      className="w-20 h-20 rounded-full object-cover border-2 border-indigo-500 ring-4 ring-indigo-500/10"
+                    />
+                    <label className="absolute inset-0 bg-black/40 rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer">
+                      <Camera className="text-white" size={20} />
+                      <input 
+                        type="file" 
+                        accept="image/*" 
+                        className="hidden" 
+                        onChange={handlePhotoUpload}
+                      />
+                    </label>
+                  </div>
+                  <span className="text-xs text-indigo-400 font-semibold mt-1">Upload Profile Photo (Optional)</span>
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="col-span-1 sm:col-span-2">
+                  <label className="block text-xs font-bold text-gray-700 dark:text-gray-300 uppercase tracking-wider mb-1">Phone Number (Required)</label>
+                  <div className="relative">
+                    <Phone size={16} className="absolute left-4 top-1/2 transform -translate-y-1/2 text-gray-400" />
+                    <input 
+                      required 
+                      type="tel" 
+                      placeholder="e.g. +1 555-0199"
+                      className="w-full pl-12 pr-5 py-3 rounded-xl bg-gray-50 dark:bg-[#151515] border border-gray-200 dark:border-white/10 focus:ring-2 focus:ring-blue-500 outline-none transition-all placeholder-gray-400" 
+                      value={formData.phone} 
+                      onChange={e => setFormData({...formData, phone: e.target.value})} 
+                    />
+                  </div>
+                </div>
+
+                <div className="col-span-1 sm:col-span-2">
+                  <label className="block text-xs font-bold text-gray-700 dark:text-gray-300 uppercase tracking-wider mb-1">Email Address <span className="text-blue-500 font-normal">(Optional)</span></label>
+                  <div className="relative">
+                    <Mail size={16} className="absolute left-4 top-1/2 transform -translate-y-1/2 text-gray-400" />
+                    <input 
+                      type="email" 
+                      placeholder="you@example.com"
+                      className="w-full pl-12 pr-5 py-3 rounded-xl bg-gray-50 dark:bg-[#151515] border border-gray-200 dark:border-white/10 focus:ring-2 focus:ring-blue-500 outline-none transition-all placeholder-gray-400" 
+                      value={formData.email} 
+                      onChange={e => setFormData({...formData, email: e.target.value})} 
+                    />
+                  </div>
+                </div>
+
+                {!isLogin && (
+                  <div className="col-span-1 sm:col-span-2">
+                    <label className="block text-xs font-bold text-gray-700 dark:text-gray-300 uppercase tracking-wider mb-1">Full Name (Required)</label>
+                    <input 
+                      required 
+                      type="text" 
+                      placeholder="John Doe"
+                      className="w-full px-5 py-3 rounded-xl bg-gray-50 dark:bg-[#151515] border border-gray-200 dark:border-white/10 focus:ring-2 focus:ring-blue-500 outline-none transition-all placeholder-gray-400" 
+                      value={formData.name} 
+                      onChange={e => setFormData({...formData, name: e.target.value})} 
+                    />
+                  </div>
+                )}
+
+                <div className="col-span-1 sm:col-span-2">
+                  <label className="block text-xs font-bold text-gray-700 dark:text-gray-300 uppercase tracking-wider mb-1">Password</label>
+                  <input 
+                    required 
+                    type="password" 
+                    placeholder="Enter secure password"
+                    className="w-full px-5 py-3 rounded-xl bg-gray-50 dark:bg-[#151515] border border-gray-200 dark:border-white/10 focus:ring-2 focus:ring-blue-500 outline-none transition-all placeholder-gray-400" 
+                    value={formData.password} 
+                    onChange={e => setFormData({...formData, password: e.target.value})} 
+                  />
+                </div>
+
+                {!isLogin && (
+                  <>
+                    <div className="col-span-1 sm:col-span-2">
+                      <div className="border-t border-gray-200 dark:border-white/10 my-1 pt-2">
+                        <span className="text-xs font-bold text-blue-400 uppercase tracking-widest flex items-center">
+                          <MapPin size={12} className="mr-1" /> Initial Delivery Address
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="col-span-1 sm:col-span-2">
+                      <label className="block text-xs font-bold text-gray-700 dark:text-gray-300 uppercase tracking-wider mb-1">Street Address</label>
+                      <input 
+                        required
+                        type="text" 
+                        placeholder="123 Cozy Lane"
+                        className="w-full px-5 py-3 rounded-xl bg-gray-50 dark:bg-[#151515] border border-gray-200 dark:border-white/10 focus:ring-2 focus:ring-blue-500 outline-none transition-all placeholder-gray-400" 
+                        value={formData.address} 
+                        onChange={e => setFormData({...formData, address: e.target.value})} 
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-bold text-gray-700 dark:text-gray-300 uppercase tracking-wider mb-1">City</label>
+                      <input 
+                        required
+                        type="text" 
+                        placeholder="New York"
+                        className="w-full px-5 py-3 rounded-xl bg-gray-50 dark:bg-[#151515] border border-gray-200 dark:border-white/10 focus:ring-2 focus:ring-blue-500 outline-none transition-all placeholder-gray-400" 
+                        value={formData.city} 
+                        onChange={e => setFormData({...formData, city: e.target.value})} 
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-bold text-gray-700 dark:text-gray-300 uppercase tracking-wider mb-1">Zip Code</label>
+                      <input 
+                        required
+                        type="text" 
+                        placeholder="10001"
+                        className="w-full px-5 py-3 rounded-xl bg-gray-50 dark:bg-[#151515] border border-gray-200 dark:border-white/10 focus:ring-2 focus:ring-blue-500 outline-none transition-all placeholder-gray-400" 
+                        value={formData.zip} 
+                        onChange={e => setFormData({...formData, zip: e.target.value})} 
+                      />
+                    </div>
+                  </>
+                )}
+              </div>
+              
+              <Button3D type="submit" disabled={isProcessing} className="w-full py-3.5 mt-2">
+                {isProcessing ? 'Connecting...' : isLogin ? 'Sign In' : 'Create Account'}
+              </Button3D>
+            </form>
+
+            <div className="mt-4 text-center border-t border-gray-200 dark:border-white/10 pt-4">
+              <p className="text-sm text-gray-600 dark:text-gray-400">
+                {isLogin ? "Don't have an account? " : "Already have an account? "}
+                <button type="button" onClick={() => setIsLogin(!isLogin)} className="font-bold text-blue-600 dark:text-blue-400 hover:underline focus:outline-none">
+                  {isLogin ? 'Sign up' : 'Log in'}
+                </button>
+              </p>
+            </div>
+          </>
+        ) : (
+          <div className="text-center py-4">
+            <div className="w-16 h-16 bg-blue-500/10 text-blue-400 rounded-full flex items-center justify-center mx-auto mb-6">
+              <KeyRound size={32} className="animate-pulse" />
+            </div>
+            
+            <h2 className="text-2xl font-black mb-2 text-glass-3d">Verify Your Identity</h2>
+            <p className="text-sm text-gray-500 dark:text-gray-400 mb-6 max-w-xs mx-auto">
+              We simulated sending a 6-digit code to <span className="font-semibold text-gray-800 dark:text-gray-200">{formData.phone || formData.email}</span>.
+            </p>
+
+            <form onSubmit={handleVerifyCodeSubmit} className="space-y-6">
+              <div>
+                <input 
+                  required 
+                  type="text" 
+                  maxLength={6}
+                  placeholder="Enter 6-digit Code"
+                  className="w-full max-w-xs text-center tracking-widest text-2xl font-mono px-5 py-4 rounded-xl bg-gray-50 dark:bg-[#151515] border border-gray-200 dark:border-white/10 focus:ring-2 focus:ring-blue-500 outline-none transition-all placeholder-gray-400" 
+                  value={verificationCode} 
+                  onChange={e => setVerificationCode(e.target.value.replace(/\D/g, ''))} 
+                />
+                <p className="text-xs text-gray-400 dark:text-gray-500 mt-2">Hint: Type any 6-digit number to proceed</p>
+              </div>
+
+              <div className="flex flex-col items-center justify-center gap-4">
+                <Button3D type="submit" disabled={verificationCode.length !== 6} className="w-full max-w-xs py-3">
+                  Verify & Log In
+                </Button3D>
+
+                {timer > 0 ? (
+                  <span className="text-xs text-gray-500 font-medium">Resend code in {timer}s</span>
+                ) : (
+                  <button type="button" onClick={resendCode} className="text-xs font-bold text-blue-500 hover:underline">
+                    Resend Code
+                  </button>
+                )}
+              </div>
+            </form>
+          </div>
+        )}
+      </GlassCard>
+    </div>
+  );
+};
+
+const EditProfileModal = ({ onClose, onSave, currentProfile }) => {
+  const [formData, setFormData] = useState({
+    name: currentProfile?.name || '',
+    phone: currentProfile?.phone || '',
+    email: currentProfile?.email || '',
+    address: currentProfile?.address || '',
+    city: currentProfile?.city || '',
+    zip: currentProfile?.zip || '',
+    photo: currentProfile?.photo || DEFAULT_AVATAR
+  });
+
+  const handlePhotoUpload = (e) => {
+    const file = e.target.files[0];
+    if (file) {
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        setFormData(prev => ({ ...prev, photo: reader.result }));
+      };
+      reader.readAsDataURL(file);
+    }
+  };
+
+  const handleSubmit = (e) => {
+    e.preventDefault();
+    onSave(formData);
+    onClose();
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-fade-in">
+      <div className="absolute inset-0" onClick={onClose}></div>
+      <GlassCard className="relative w-full max-w-lg p-6 md:p-8 animate-slide-up shadow-2xl max-h-[90vh] overflow-y-auto hide-scrollbar">
+        <button onClick={onClose} className="absolute top-4 right-4 p-2 text-gray-500 hover:text-gray-900 dark:hover:text-white rounded-full hover:bg-gray-100 dark:hover:bg-[#222] transition-colors">
+          <X size={24} />
+        </button>
+
+        <div className="text-center mb-6">
+          <h2 className="text-2xl font-black text-glass-3d">Edit Display Profile</h2>
+          <p className="text-gray-500 text-xs">Update your global bookstore delivery details</p>
+        </div>
+
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <div className="flex flex-col items-center mb-4">
+            <div className="relative group cursor-pointer">
+              <img 
+                src={formData.photo} 
+                alt="Avatar" 
+                className="w-24 h-24 rounded-full object-cover border-2 border-indigo-500 ring-4 ring-indigo-500/10"
+              />
+              <label className="absolute inset-0 bg-black/40 rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer">
+                <Camera className="text-white" size={20} />
+                <input 
+                  type="file" 
+                  accept="image/*" 
+                  className="hidden" 
+                  onChange={handlePhotoUpload}
+                />
+              </label>
+            </div>
+            <span className="text-xs text-indigo-400 font-semibold mt-1">Change Profile Photo</span>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="col-span-1 sm:col-span-2">
+              <label className="block text-xs font-bold text-gray-700 dark:text-gray-300 uppercase tracking-wider mb-1">Full Name</label>
+              <input 
+                required 
+                type="text" 
+                className="w-full px-4 py-2.5 rounded-xl bg-gray-50 dark:bg-[#151515] border border-gray-200 dark:border-white/10 focus:ring-2 focus:ring-blue-500 outline-none transition-all placeholder-gray-400" 
+                value={formData.name} 
+                onChange={e => setFormData({...formData, name: e.target.value})} 
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-gray-700 dark:text-gray-300 uppercase tracking-wider mb-1">Phone Number</label>
+              <input 
+                required 
+                type="tel" 
+                className="w-full px-4 py-2.5 rounded-xl bg-gray-50 dark:bg-[#151515] border border-gray-200 dark:border-white/10 focus:ring-2 focus:ring-blue-500 outline-none transition-all placeholder-gray-400" 
+                value={formData.phone} 
+                onChange={e => setFormData({...formData, phone: e.target.value})} 
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-gray-700 dark:text-gray-300 uppercase tracking-wider mb-1">Email (Optional)</label>
+              <input 
+                type="email" 
+                className="w-full px-4 py-2.5 rounded-xl bg-gray-50 dark:bg-[#151515] border border-gray-200 dark:border-white/10 focus:ring-2 focus:ring-blue-500 outline-none transition-all placeholder-gray-400" 
+                value={formData.email} 
+                onChange={e => setFormData({...formData, email: e.target.value})} 
+              />
+            </div>
+
+            <div className="col-span-1 sm:col-span-2">
+              <label className="block text-xs font-bold text-gray-700 dark:text-gray-300 uppercase tracking-wider mb-1">Street Address</label>
+              <input 
+                required 
+                type="text" 
+                className="w-full px-4 py-2.5 rounded-xl bg-gray-50 dark:bg-[#151515] border border-gray-200 dark:border-white/10 focus:ring-2 focus:ring-blue-500 outline-none transition-all placeholder-gray-400" 
+                value={formData.address} 
+                onChange={e => setFormData({...formData, address: e.target.value})} 
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-gray-700 dark:text-gray-300 uppercase tracking-wider mb-1">City</label>
+              <input 
+                required 
+                type="text" 
+                className="w-full px-4 py-2.5 rounded-xl bg-gray-50 dark:bg-[#151515] border border-gray-200 dark:border-white/10 focus:ring-2 focus:ring-blue-500 outline-none transition-all placeholder-gray-400" 
+                value={formData.city} 
+                onChange={e => setFormData({...formData, city: e.target.value})} 
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-gray-700 dark:text-gray-300 uppercase tracking-wider mb-1">Zip Code</label>
+              <input 
+                required 
+                type="text" 
+                className="w-full px-4 py-2.5 rounded-xl bg-gray-50 dark:bg-[#151515] border border-gray-200 dark:border-white/10 focus:ring-2 focus:ring-blue-500 outline-none transition-all placeholder-gray-400" 
+                value={formData.zip} 
+                onChange={e => setFormData({...formData, zip: e.target.value})} 
+              />
+            </div>
+          </div>
+
+          <div className="mt-6 flex gap-4">
+            <Button3D variant="secondary" onClick={onClose} className="w-full">Cancel</Button3D>
+            <Button3D type="submit" className="w-full">Save Details</Button3D>
+          </div>
+        </form>
+      </GlassCard>
+    </div>
+  );
+};
+
+const BuyNowOptionModal = ({ book, onClose, onSelectOption }) => {
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm animate-fade-in">
+      <div className="absolute inset-0" onClick={onClose}></div>
+      <GlassCard className="relative w-full max-w-lg p-6 md:p-8 animate-slide-up shadow-2xl overflow-hidden">
+        
+        {/* Dynamic Glowing Spotlight behind modal */}
+        <div className="absolute top-0 left-0 w-32 h-32 bg-blue-500/20 blur-3xl rounded-full"></div>
+        <div className="absolute bottom-0 right-0 w-32 h-32 bg-purple-500/20 blur-3xl rounded-full"></div>
+        
+        <button onClick={onClose} className="absolute top-4 right-4 p-2 text-gray-500 hover:text-gray-900 dark:hover:text-white rounded-full hover:bg-gray-100 dark:hover:bg-[#222] transition-colors">
+          <X size={24} />
+        </button>
+
+        <div className="flex flex-col sm:flex-row items-center sm:items-start gap-6 mt-4">
+          <div className="w-28 h-36 flex-shrink-0 rounded-xl overflow-hidden shadow-lg border border-gray-200/40 dark:border-white/10">
+            <img src={book.image} alt={book.title} className="w-full h-full object-cover" />
+          </div>
+          <div className="text-center sm:text-left">
+            <span className="text-xs font-bold text-blue-500 uppercase tracking-wider">{book.category}</span>
+            <h2 className="text-xl font-black mt-1 text-gray-900 dark:text-white line-clamp-2">{book.title}</h2>
+            <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">by {book.author}</p>
+            <p className="text-2xl font-black text-blue-600 dark:text-blue-400 mt-3">${book.price.toFixed(2)}</p>
+          </div>
+        </div>
+
+        {/* Dynamic Book Quick Stats Inside Modal */}
+        <div className="grid grid-cols-2 gap-4 mt-6 p-4 bg-gray-100/50 dark:bg-black/40 rounded-2xl border border-gray-200/30 dark:border-white/5">
+          <div className="flex items-center space-x-3">
+            <div className="p-2 bg-blue-500/10 rounded-xl text-blue-500">
+              <FileText size={20} />
+            </div>
+            <div>
+              <p className="text-xs text-gray-500">Total Pages</p>
+              <p className="text-sm font-bold text-gray-900 dark:text-white">{book.pages} pages</p>
+            </div>
+          </div>
+          <div className="flex items-center space-x-3">
+            <div className="p-2 bg-purple-500/10 rounded-xl text-purple-500">
+              <Layers size={20} />
+            </div>
+            <div>
+              <p className="text-xs text-gray-500">Chapters</p>
+              <p className="text-sm font-bold text-gray-900 dark:text-white">{book.chapters} chapters</p>
+            </div>
+          </div>
+        </div>
+
+        <div className="mt-8 grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <Button3D 
+            variant="secondary" 
+            onClick={() => onSelectOption('cart')}
+            className="w-full shadow-[0_4px_0_rgb(31,41,55)] dark:shadow-[0_4px_0_rgb(156,163,175)]"
+          >
+            Add to Cart
+          </Button3D>
+          <Button3D 
+            variant="primary" 
+            onClick={() => onSelectOption('checkout')}
+            className="w-full bg-gradient-to-r from-blue-600 to-indigo-600 shadow-[0_4px_0_rgb(37,99,235)] text-white hover:from-blue-500 hover:to-indigo-500"
+          >
+            Instant Checkout
+          </Button3D>
+        </div>
+      </GlassCard>
+    </div>
+  );
+};
